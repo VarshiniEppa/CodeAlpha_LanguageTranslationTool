@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CodeAlpha Language Translator</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh; padding: 32px 16px;
+            font-family: Arial, sans-serif; background: #f2f5fb; color: #172033;
+        }
+        .container {
+            max-width: 850px; margin: auto; padding: 28px;
+            background: white; border-radius: 16px;
+            box-shadow: 0 8px 28px rgba(20, 35, 70, .09);
+        }
+        h1 { margin: 0 0 8px; text-align: center; font-size: 28px; }
+        .subtitle { text-align: center; color: #657087; margin: 0 0 26px; }
+        .language-row {
+            display: grid; grid-template-columns: 1fr auto 1fr;
+            gap: 12px; align-items: end; margin-bottom: 18px;
+        }
+        label { display: block; font-weight: 600; margin-bottom: 8px; }
+        select, textarea {
+            width: 100%; padding: 12px; border: 1px solid #ccd3df;
+            border-radius: 9px; font: inherit; background: white;
+        }
+        textarea { min-height: 150px; resize: vertical; line-height: 1.5; }
+        .swap {
+            border: 1px solid #ccd3df; background: #f7f9fc; border-radius: 9px;
+            padding: 11px 14px; cursor: pointer; font-size: 18px;
+        }
+        .section { margin-top: 18px; }
+        .actions { display: flex; gap: 10px; margin-top: 16px; }
+        button.primary {
+            flex: 1; border: 0; border-radius: 9px; padding: 13px 18px;
+            background: #3157d5; color: white; font-size: 16px;
+            font-weight: 700; cursor: pointer;
+        }
+        button:disabled { opacity: .65; cursor: wait; }
+        button.secondary {
+            border: 1px solid #ccd3df; background: white; border-radius: 9px;
+            padding: 10px 16px; cursor: pointer;
+        }
+        .output {
+            min-height: 120px; padding: 14px; border: 1px solid #dce2ec;
+            border-radius: 9px; background: #f9fbff; white-space: pre-wrap;
+            line-height: 1.5; overflow-wrap: anywhere;
+        }
+        .output.placeholder { color: #8993a5; }
+        #status { min-height: 20px; margin-top: 10px; color: #b42318; font-size: 14px; }
+        @media (max-width: 600px) {
+            .container { padding: 20px; }
+            .language-row { grid-template-columns: 1fr; }
+            .swap { justify-self: center; }
+            h1 { font-size: 23px; }
+        }
+    </style>
+</head>
+<body>
+<main class="container">
+    <h1>Language Translation Tool</h1>
+    <p class="subtitle">Translate text between different languages</p>
+
+    <div class="language-row">
+        <div>
+            <label for="source">From</label>
+            <select id="source">
+                {% for code, name in languages.items() %}
+                <option value="{{ code }}" {% if code == "en" %}selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button class="swap" id="swap" type="button" title="Swap languages">⇄</button>
+        <div>
+            <label for="target">To</label>
+            <select id="target">
+                {% for code, name in languages.items() %}
+                <option value="{{ code }}" {% if code == "te" %}selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+
+    <div class="section">
+        <label for="inputText">Enter text</label>
+        <textarea id="inputText" maxlength="5000" placeholder="Type or paste the text you want to translate..."></textarea>
+    </div>
+
+    <div class="actions">
+        <button class="primary" id="translateBtn" type="button">Translate</button>
+    </div>
+    <div id="status" role="status"></div>
+
+    <div class="section">
+        <label for="translatedText">Translated text</label>
+        <div id="translatedText" class="output placeholder" aria-live="polite">Your translation will appear here.</div>
+        <div class="actions">
+            <button class="secondary" id="copyBtn" type="button">Copy translation</button>
+            <button class="secondary" id="speakBtn" type="button">Listen</button>
+        </div>
+    </div>
+</main>
+
+<script>
+    const source = document.getElementById("source");
+    const target = document.getElementById("target");
+    const inputText = document.getElementById("inputText");
+    const translatedText = document.getElementById("translatedText");
+    const translateBtn = document.getElementById("translateBtn");
+    const statusBox = document.getElementById("status");
+
+    translateBtn.addEventListener("click", async () => {
+        const text = inputText.value.trim();
+        statusBox.textContent = "";
+
+        if (!text) {
+            statusBox.textContent = "Please enter text before translating.";
+            inputText.focus();
+            return;
+        }
+
+        translateBtn.disabled = true;
+        translateBtn.textContent = "Translating...";
+        translatedText.textContent = "";
+        translatedText.classList.remove("placeholder");
+
+        try {
+            const response = await fetch("/translate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    text: text,
+                    source: source.value,
+                    target: target.value
+                })
+            });
+            const data = await response.json();
+
+            if (!response.ok) throw new Error(data.error || "Translation failed.");
+            translatedText.textContent = data.translation;
+        } catch (error) {
+            statusBox.textContent = error.message;
+            translatedText.textContent = "Your translation will appear here.";
+            translatedText.classList.add("placeholder");
+        } finally {
+            translateBtn.disabled = false;
+            translateBtn.textContent = "Translate";
+        }
+    });
+
+    document.getElementById("swap").addEventListener("click", () => {
+        const oldSource = source.value;
+        source.value = target.value;
+        target.value = oldSource;
+
+        const oldInput = inputText.value;
+        inputText.value = translatedText.classList.contains("placeholder") ? oldInput : translatedText.textContent;
+        translatedText.textContent = "Your translation will appear here.";
+        translatedText.classList.add("placeholder");
+        statusBox.textContent = "";
+    });
+
+    document.getElementById("copyBtn").addEventListener("click", async () => {
+        const value = translatedText.classList.contains("placeholder") ? "" : translatedText.textContent;
+        if (!value) {
+            statusBox.textContent = "There is no translation to copy yet.";
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(value);
+            statusBox.textContent = "Translation copied.";
+        } catch {
+            statusBox.textContent = "Copy was blocked by the browser. Please select and copy the text manually.";
+        }
+    });
+
+    document.getElementById("speakBtn").addEventListener("click", () => {
+        const value = translatedText.classList.contains("placeholder") ? "" : translatedText.textContent;
+        if (!value) {
+            statusBox.textContent = "Translate some text first.";
+            return;
+        }
+        if (!("speechSynthesis" in window)) {
+            statusBox.textContent = "Text-to-speech is not supported by this browser.";
+            return;
+        }
+        const utterance = new SpeechSynthesisUtterance(value);
+        const selected = target.options[target.selectedIndex].text;
+        const locale = {
+            "English": "en-US", "Telugu": "te-IN", "Hindi": "hi-IN",
+            "Tamil": "ta-IN", "Kannada": "kn-IN", "Malayalam": "ml-IN",
+            "French": "fr-FR", "Spanish": "es-ES", "German": "de-DE",
+            "Italian": "it-IT", "Portuguese": "pt-PT", "Japanese": "ja-JP",
+            "Korean": "ko-KR", "Chinese (Simplified)": "zh-CN",
+            "Arabic": "ar-SA", "Russian": "ru-RU"
+        };
+        utterance.lang = locale[selected] || target.value;
+        speechSynthesis.cancel();
+        speechSynthesis.speak(utterance);
+    });
+</script>
+</body>
+</html>
